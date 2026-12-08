@@ -1,0 +1,44 @@
+device: cuda
+Loaded 67 instances, 26,179 events in total
+skipping DDS1: no valid base timetable found
+split     test  train  val
+dataset                   
+ITC-2007   960   2055  345
+ITC-2019   480   1229  211
+Toronto    480   1354  246
+Udine      800   2026  374 
+valid share: 0.4196022727272727
+
+Baselines ...
+  Logistic Regression: AUC 0.567
+  Random Forest: AUC 0.711
+  HistGradientBoosting: AUC 0.701
+
+GNN hyper-parameter search ...
+   {'hidden': 64, 'layers': 3, 'lr': 0.001, 'best val AUC': np.float64(0.9932879424404848), 'seconds': np.float64(299.5686979293823)}
+   {'hidden': 128, 'layers': 4, 'lr': 0.001, 'best val AUC': np.float64(0.9932819064174996), 'seconds': np.float64(349.9862697124481)}
+   {'hidden': 64, 'layers': 3, 'lr': 0.003, 'best val AUC': np.float64(0.9889661499830992), 'seconds': np.float64(289.0579011440277)}
+
+Final GNN: {'hidden': np.float64(64.0), 'layers': np.float64(3.0), 'lr': np.float64(0.001), 'best val AUC': np.float64(0.9932879424404848), 'seconds': np.float64(299.5686979293823)}
+  epoch  1  loss 0.5810  val AUC 0.9894  val F1 0.9840  (166s)
+  epoch  2  loss 0.0895  val AUC 0.9910  val F1 0.9840  (201s)
+  epoch  3  loss 0.0995  val AUC 0.9901  val F1 0.9840  (153s)
+  epoch  4  loss 0.0900  val AUC 0.9877  val F1 0.9840  (122s)
+  epoch  5  loss 0.0949  val AUC 0.9891  val F1 0.9840  (121s)
+  epoch  6  loss 0.0850  val AUC 0.9885  val F1 0.9840  (132s)
+  epoch  7  loss 0.0871  val AUC 0.9888  val F1 0.9840  (120s)
+  epoch  8  loss 0.0844  val AUC 0.9897  val F1 0.9840  (120s)
+  epoch  9  loss 0.0825  val AUC 0.9900  val F1 0.9840  (119s)
+  epoch 10  loss 0.0814  val AUC 0.9913  val F1 0.9840  (118s)
+  epoch 11  loss 0.0802  val AUC 0.9940  val F1 0.9840  (118s)
+  epoch 12  loss 0.0750  val AUC 0.9939  val F1 0.9840  (118s)
+  epoch 13  loss 0.0730  val AUC 0.9941  val F1 0.9840  (117s)
+  epoch 14  loss 0.0726  val AUC 0.9940  val F1 0.9840  (117s)
+  epoch 15  loss 0.0726  val AUC 0.9942  val F1 0.9840  (118s)
+               model  accuracy  precision  recall    F1  ROC AUC
+ Logistic Regression     0.581      0.584   0.986 0.733    0.567
+       Random Forest     0.634      0.659   0.773 0.711    0.711
+HistGradientBoosting     0.631      0.660   0.761 0.707    0.701
+          GNN (ours)     0.989      1.000   0.980 0.990    0.996
+{'node ROC AUC': 0.9979315445826679, 'node recall@0.5': 0.9855243405532919, 'node precision@0.5': 1.0, 'top-1 event is truly in a violation': 0.9836272040302267}
+done in 48.8 min

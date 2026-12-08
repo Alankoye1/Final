@@ -1,0 +1,6 @@
+{
+  "node ROC AUC": 0.9979315445826679,
+  "node recall@0.5": 0.9855243405532919,
+  "node precision@0.5": 1.0,
+  "top-1 event is truly in a violation": 0.9836272040302267
+}
