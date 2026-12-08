@@ -66,14 +66,24 @@ DATASET_TEXT = {
 
 st.markdown(f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Public+Sans:wght@400;500;600;700;800&display=swap');
 html, body, .stApp, .stMarkdown, button, input, select, textarea, [data-testid="stSidebar"] *
     {{ font-family: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }}
-.block-container {{ padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1320px; }}
-h1, h2, h3 {{ color: {INK}; letter-spacing: -0.015em; }}
-h3 {{ font-weight: 700; font-size: 1.15rem; margin-top: .4rem; }}
-.tt-title {{ font-size: 2.15rem; font-weight: 800; color: {INK}; line-height: 1.15; margin: 0; }}
-.tt-sub {{ color: {MUTED}; font-size: 1rem; margin: .35rem 0 0; max-width: 75ch; }}
+.block-container {{ padding-top: 3.6rem; padding-bottom: 3rem; max-width: 1320px; }}
+/* display face: Archivo, slightly condensed, like printed timetable boards */
+h1, h2, h3, .tt-title, .verdict .big, .verdict .n, .meter .val, .side-status .v, .brand .name, .spec b
+    {{ font-family: 'Archivo', 'Public Sans', system-ui, sans-serif !important; font-stretch: 87%; }}
+h1, h2, h3 {{ color: {INK}; letter-spacing: -0.01em; }}
+h3 {{ font-weight: 700; font-size: 1.3rem; margin: .2rem 0 0; padding: 0; }}
+.tt-head {{ display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; flex-wrap: wrap;
+           padding-bottom: 1rem; }}
+.tt-title {{ font-size: 2.6rem; font-weight: 800; color: {INK}; line-height: 1; margin: 0; letter-spacing: -0.02em; }}
+.tt-sub {{ color: {MUTED}; font-size: .95rem; margin: .5rem 0 0; }}
+.spec {{ display: flex; gap: 1.6rem; margin: 0; }}
+.spec div {{ color: {MUTED}; font-size: .8rem; line-height: 1.2; }}
+.spec b {{ display: block; color: {INK}; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }}
+.sec-head {{ display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+            margin: .6rem 0 .2rem; }}
 
 .verdict {{ display: flex; background: #fff; border: 1px solid {GRID}; border-radius: 8px;
            margin: 1.2rem 0 1.6rem; overflow: hidden; }}
@@ -89,7 +99,10 @@ h3 {{ font-weight: 700; font-size: 1.15rem; margin-top: .4rem; }}
 .verdict .l {{ font-size: .84rem; color: {MUTED}; line-height: 1.3; }}
 
 .panel {{ background: #fff; border: 1px solid {GRID}; border-radius: 8px; padding: 1.05rem 1.25rem; }}
-.meter {{ margin: .2rem 0 1.15rem; }}
+.opinion {{ display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 2rem; align-items: start;
+           background: #fff; border: 1px solid {GRID}; border-radius: 8px; padding: 1.1rem 1.4rem; margin: .4rem 0 1.6rem; }}
+.opinion .note {{ border-top: none; border-left: 1px solid #EDF1F6; padding: 0 0 0 1.4rem; margin: 0; }}
+.meter {{ margin: 0; }}
 .meter .top {{ display: flex; justify-content: space-between; align-items: baseline; }}
 .meter .name {{ font-weight: 600; color: {INK}; }}
 .meter .val {{ font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }}
@@ -97,7 +110,7 @@ h3 {{ font-weight: 700; font-size: 1.15rem; margin-top: .4rem; }}
 .meter .fill {{ height: 100%; border-radius: 4px; }}
 .meter .hint {{ color: {MUTED}; font-size: .83rem; margin-top: .3rem; }}
 .note {{ color: {MUTED}; font-size: .86rem; border-top: 1px solid #EDF1F6; padding-top: .7rem; margin-top: .3rem; }}
-.legend {{ display: flex; gap: 1.2rem; color: {MUTED}; font-size: .84rem; margin: -.2rem 0 .4rem; }}
+.legend {{ display: flex; gap: 1.2rem; color: {MUTED}; font-size: .84rem; margin: 0; }}
 .legend span::before {{ content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px;
                        margin-right: .4rem; vertical-align: -1px; background: var(--c); }}
 [data-testid="stSidebar"] {{ background: #fff; border-right: 1px solid {GRID}; }}
@@ -131,7 +144,8 @@ h3 {{ font-weight: 700; font-size: 1.15rem; margin-top: .4rem; }}
     outline: 2px solid {BLUE}; outline-offset: 2px; }}
 .stTabs [data-baseweb="tab-list"] {{ gap: 1.6rem; border-bottom: 1px solid {GRID}; }}
 .stTabs [data-baseweb="tab"] {{ padding: .55rem 0; font-weight: 600; }}
-@media (max-width: 900px) {{ .verdict {{ flex-direction: column; }} .verdict .rules {{ border-left: none;
+@media (max-width: 900px) {{ .opinion {{ grid-template-columns: 1fr; gap: 1rem; }}
+    .opinion .note {{ border-left: none; padding: 0; }} .verdict {{ flex-direction: column; }} .verdict .rules {{ border-left: none;
     border-top: 1px solid {GRID}; grid-template-columns: repeat(2, 1fr); }} }}
 </style>
 """, unsafe_allow_html=True)
@@ -260,13 +274,13 @@ def week_board(inst, time, room, bad, node_p, height=None):
                             alt.Color("events:Q", legend=None,
                                       scale=alt.Scale(domain=[0, hi], range=[PALE, BLUE], clamp=True))),
         tooltip=tooltip)
-    labels = base.mark_text(fontSize=12, fontWeight=600).encode(
+    labels = base.mark_text(fontSize=15, fontWeight=700, font="Archivo").encode(
         text="events:Q",
         color=alt.condition(f"datum.clash || datum.events > {hi * 0.55}", alt.value("white"), alt.value(INK)),
         tooltip=tooltip)
-    h = height or max(220, 34 * len(rows))
+    h = height or max(240, (46 if len(rows) <= 12 else 30) * len(rows))
     st.altair_chart((cells + labels).properties(height=h).configure_view(strokeWidth=0)
-                    .configure(background="transparent"), width="stretch")
+                    .configure(background="transparent", font="Public Sans"), width="stretch")
 
 
 def violation_table(inst, time, room):
@@ -312,8 +326,6 @@ if source == "A benchmark timetable":
     names = [n for n, i in by_name.items() if i.dataset == ds]
     name = st.sidebar.selectbox("Instance", names)
     inst = by_name[name]
-    side_card([("Events", f"{inst.n_events:,}"), ("Rooms", f"{inst.n_rooms:,}"),
-               ("Time patterns", f"{inst.n_times:,}"), ("Must-not-overlap pairs", f"{len(inst.edges):,}")])
     side_head("Timetable")
     mode = st.sidebar.segmented_control("Timetable", ["Labelled sample", "Solver + mistakes"],
                                         default="Labelled sample", label_visibility="collapsed") or "Labelled sample"
@@ -407,9 +419,12 @@ st.sidebar.markdown('<div class="side-foot">The verdict comes from the exact che
                     'The GNN was tested on 17 unseen instances (ROC AUC 0.996).</div>', unsafe_allow_html=True)
 
 kind = getattr(inst, "dataset_label", None) or DATASET_TEXT[inst.dataset]
-st.markdown(f'<p class="tt-title">{inst.meta.get("label", inst.name) if inst.name == "imported" else inst.name}</p>'
-            f'<p class="tt-sub">{kind[0].upper() + kind[1:]}: {inst.n_events:,} events, {inst.n_rooms} rooms, '
-            f'{inst.n_times:,} time patterns and {len(inst.edges):,} pairs that must not overlap.</p>',
+_title = inst.meta.get("label", inst.name) if inst.name == "imported" else inst.name
+_spec = "".join(f"<div><b>{v}</b>{k}</div>" for k, v in [
+    ("events", f"{inst.n_events:,}"), ("rooms", f"{inst.n_rooms:,}"),
+    ("time patterns", f"{inst.n_times:,}"), ("must-not-overlap pairs", f"{len(inst.edges):,}")])
+st.markdown(f'<div class="tt-head"><div><p class="tt-title">{_title}</p>'
+            f'<p class="tt-sub">{kind[0].upper() + kind[1:]}</p></div><div class="spec">{_spec}</div></div>',
             unsafe_allow_html=True)
 
 tab_check, tab_results, tab_data = st.tabs(["Check timetable", "Model performance", "Datasets"])
@@ -417,23 +432,20 @@ tab_check, tab_results, tab_data = st.tabs(["Check timetable", "Model performanc
 with tab_check:
     st.markdown(verdict_html(res, inst.n_events), unsafe_allow_html=True)
 
-    left, right = st.columns([2.15, 1], gap="large")
-    with left:
-        st.markdown("### Week board")
-        st.markdown(f'<div class="legend"><span style="--c:{PALE}">few events</span>'
-                    f'<span style="--c:{BLUE}">many events</span>'
-                    f'<span style="--c:{RED}">contains a violation</span></div>', unsafe_allow_html=True)
-        week_board(inst, time, room, bad, node_p)
-    with right:
-        st.markdown("### Model opinion")
-        html = '<div class="panel">'
-        if gnn_risk is not None:
-            html += meter("Graph neural network", gnn_risk, "Reads the timetable as a graph of events, conflicts and rooms.")
-        if base_risk is not None:
-            html += meter("Summary-feature model", base_risk, "HistGradientBoosting on crowding statistics, as in the Midterm.")
-        html += ('<div class="note">A risk score is a probability, not a proof. The verdict above comes from the '
-                 'exact checker; use the scores to see where to look first.</div></div>')
-        st.markdown(html, unsafe_allow_html=True)
+    st.markdown(f'<div class="sec-head"><h3>Week board</h3><div class="legend">'
+                f'<span style="--c:{PALE}">few events</span><span style="--c:{BLUE}">many events</span>'
+                f'<span style="--c:{RED}">contains a violation</span></div></div>', unsafe_allow_html=True)
+    week_board(inst, time, room, bad, node_p)
+
+    st.markdown('<div class="sec-head"><h3>Model opinion</h3></div>', unsafe_allow_html=True)
+    html = '<div class="opinion">'
+    if gnn_risk is not None:
+        html += meter("Graph neural network", gnn_risk, "Reads the timetable as a graph of events, conflicts and rooms.")
+    if base_risk is not None:
+        html += meter("Summary-feature model", base_risk, "HistGradientBoosting on crowding statistics, as in the Midterm.")
+    html += ('<div class="note">A risk score is a probability, not a proof. The verdict above comes from the '
+             'exact checker. Use the scores to see where to look first.</div></div>')
+    st.markdown(html, unsafe_allow_html=True)
 
     st.markdown("### Where the problems are")
     c1, c2 = st.columns(2, gap="large")
