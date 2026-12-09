@@ -78,13 +78,15 @@ class Instance:
 
     def describe_time(self, t):
         days = [d for d in range(self.n_days) if self.t_days[t] >> d & 1]
-        names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        names = self.meta.get("day_names") or ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
         day_txt = "".join(names[d][:2] for d in days) if len(days) > 1 else names[days[0] % 7]
         if self.slots_per_day == 288:                     # ITC-2019: 5-minute slots
             s = self.t_start[t] * 5
             return f"{day_txt} {s // 60:02d}:{s % 60:02d} ({self.t_length[t] * 5} min)"
         week = f"W{int(np.log2(self.t_weeks[t])) + 1} " if self.n_weeks > 1 else ""
-        return f"{week}{day_txt} P{self.t_start[t] + 1}"
+        slot_names = self.meta.get("slot_names")
+        slot = slot_names[self.t_start[t]] if slot_names else f"P{self.t_start[t] + 1}"
+        return f"{week}{day_txt} {slot}"
 
     def summary(self):
         return {"instance": self.name, "dataset": self.dataset, "events": self.n_events,

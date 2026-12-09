@@ -67,8 +67,11 @@ DATASET_TEXT = {
 st.markdown(f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Public+Sans:wght@400;500;600;700;800&display=swap');
-html, body, .stApp, .stMarkdown, button, input, select, textarea, [data-testid="stSidebar"] *
+html, body, .stApp, .stMarkdown, button, input, select, textarea, [data-testid="stSidebar"]
     {{ font-family: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }}
+/* keep Streamlit's icon font: icons are ligatures and show as words (keyboard_double_arrow) otherwise */
+[data-testid="stIconMaterial"], [class*="material-symbols"], [class*="material-icons"]
+    {{ font-family: "Material Symbols Rounded", "Material Symbols Outlined", "Material Icons" !important; }}
 .block-container {{ padding-top: 3.6rem; padding-bottom: 3rem; max-width: 1320px; }}
 /* display face: Archivo, slightly condensed, like printed timetable boards */
 h1, h2, h3, .tt-title, .verdict .big, .verdict .n, .meter .val, .side-status .v, .brand .name, .spec b
@@ -78,7 +81,7 @@ h3 {{ font-weight: 700; font-size: 1.3rem; margin: .2rem 0 0; padding: 0; }}
 .tt-head {{ display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; flex-wrap: wrap;
            padding-bottom: 1rem; }}
 .tt-title {{ font-size: 2.6rem; font-weight: 800; color: {INK}; line-height: 1; margin: 0; letter-spacing: -0.02em; }}
-.tt-sub {{ color: {MUTED}; font-size: .95rem; margin: .5rem 0 0; }}
+.tt-sub, .stMarkdown p.tt-sub {{ color: {MUTED}; font-size: .95rem; margin: .5rem 0 0; }}
 .spec {{ display: flex; gap: 1.6rem; margin: 0; }}
 .spec div {{ color: {MUTED}; font-size: .8rem; line-height: 1.2; }}
 .spec b {{ display: block; color: {INK}; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }}
@@ -114,6 +117,7 @@ h3 {{ font-weight: 700; font-size: 1.3rem; margin: .2rem 0 0; padding: 0; }}
 .legend span::before {{ content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px;
                        margin-right: .4rem; vertical-align: -1px; background: var(--c); }}
 [data-testid="stSidebar"] {{ background: #fff; border-right: 1px solid {GRID}; }}
+@media (min-width: 900px) {{ section[data-testid="stSidebar"] {{ width: 330px !important; min-width: 330px !important; }} }}
 [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{ padding-top: 1.2rem; }}
 .brand {{ display: flex; gap: .8rem; align-items: center; margin-bottom: .35rem; }}
 .brand .mark {{ display: grid; grid-template-columns: repeat(3, 9px); gap: 3px; flex: none; }}
@@ -133,15 +137,18 @@ h3 {{ font-weight: 700; font-size: 1.3rem; margin: .2rem 0 0; padding: 0; }}
                padding: .65rem .85rem; margin-top: .4rem; font-size: .86rem; color: {MUTED}; }}
 .side-status .v {{ font-weight: 800; color: var(--c); font-size: 1rem; }}
 .side-foot {{ color: {MUTED}; font-size: .78rem; margin-top: 1.4rem; line-height: 1.45; }}
-/* source picker: radio options as selectable rows */
-[data-testid="stSidebar"] .st-key-source [role="radiogroup"] {{ gap: .4rem; }}
-[data-testid="stSidebar"] .st-key-source [role="radiogroup"] label {{ width: 100%; margin: 0;
+/* source picker: radio options as selectable cards. The direct child of the radio group is the
+   option (a <label> in Streamlit 1.58, a wrapper <div> with label + caption in 1.67), so style that. */
+[data-testid="stSidebar"] .st-key-source, [data-testid="stSidebar"] .st-key-source .stRadio {{ width: 100% !important; }}
+[data-testid="stSidebar"] .st-key-source [role="radiogroup"] {{ gap: .4rem; width: 100%; }}
+[data-testid="stSidebar"] .st-key-source [role="radiogroup"] > * {{ width: 100%; margin: 0; box-sizing: border-box;
     border: 1px solid {GRID}; border-radius: 8px; padding: .55rem .7rem; background: #fff; }}
-[data-testid="stSidebar"] .st-key-source [role="radiogroup"] label:hover {{ border-color: {BLUE}; }}
-[data-testid="stSidebar"] .st-key-source [role="radiogroup"] label:has(input:checked) {{
+[data-testid="stSidebar"] .st-key-source [role="radiogroup"] > *:hover {{ border-color: {BLUE}; }}
+[data-testid="stSidebar"] .st-key-source [role="radiogroup"] > *:has(input:checked) {{
     border-color: {BLUE}; background: #EEF4FA; box-shadow: inset 3px 0 0 {BLUE}; }}
-[data-testid="stSidebar"] .st-key-source [role="radiogroup"] label:has(input:focus-visible) {{
+[data-testid="stSidebar"] .st-key-source [role="radiogroup"] > *:has(input:focus-visible) {{
     outline: 2px solid {BLUE}; outline-offset: 2px; }}
+[data-testid="stSidebar"] .st-key-source [data-testid="stRadioCaption"] {{ padding-left: 1.75rem; margin-top: -.1rem; }}
 .stTabs [data-baseweb="tab-list"] {{ gap: 1.6rem; border-bottom: 1px solid {GRID}; }}
 .stTabs [data-baseweb="tab"] {{ padding: .55rem 0; font-weight: 600; }}
 @media (max-width: 900px) {{ .opinion {{ grid-template-columns: 1fr; gap: 1rem; }}
@@ -166,6 +173,18 @@ def models():
         import joblib
         hgb = joblib.load(path)
     return gnn, hgb
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def read_uploaded(files, first_day):
+    """Read uploaded timetable files once; Streamlit reruns the page on every click."""
+    from timetable_import import read_timetable
+    tmp = Path(tempfile.mkdtemp())
+    paths = []
+    for name, data in files:
+        (tmp / name).write_bytes(data)
+        paths.append(tmp / name)
+    return read_timetable(paths, first_day=first_day)
 
 
 def save_uploads(files):
@@ -222,6 +241,8 @@ def board_data(inst, time, room, bad, node_p):
     hourly = inst.slots_per_day > 24                       # ITC-2019: 5-minute slots -> hours
     weekly = inst.n_weeks > 1 and not hourly               # Toronto: several exam weeks
     recs = []
+    slot_names = inst.meta.get("slot_names")
+    day_names = inst.meta.get("day_names") or DAYS
     for e in range(inst.n_events):
         t = time[e]
         days = [d for d in range(inst.n_days) if inst.t_days[t] >> d & 1]
@@ -231,10 +252,10 @@ def board_data(inst, time, room, bad, node_p):
             labels = [f"{h:02d}:00" for h in rows]
         else:
             rows = list(range(int(inst.t_start[t]), int(inst.t_start[t] + inst.t_length[t])))
-            labels = [f"P{r + 1}" for r in rows]
+            labels = [slot_names[r] if slot_names else f"P{r + 1}" for r in rows]
         week = int(np.log2(inst.t_weeks[t])) if weekly else 0
         for d in days:
-            col = f"W{week + 1} {DAYS[d]}" if weekly else DAYS[d]
+            col = f"W{week + 1} {DAYS[d]}" if weekly else day_names[d]
             for r, lab in zip(rows, labels):
                 recs.append({"col": col, "col_key": week * 7 + d, "row": r, "slot": lab,
                              "event": inst.event_names[e], "bad": bool(bad[e]), "p": float(node_p[e])})
@@ -259,7 +280,7 @@ def week_board(inst, time, room, bad, node_p, height=None):
         return
     hi = max(float(agg["events"].quantile(0.95)), 1.0)
     base = alt.Chart(agg).encode(
-        x=alt.X("col:N", sort=cols, title=None, axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=12,
+        x=alt.X("col:N", sort=cols, title=None, axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=14, labelFont="Archivo",
                                                               labelFontWeight=600, labelColor=INK, ticks=False,
                                                               domain=False, labelPadding=8)),
         y=alt.Y("slot:N", sort=rows, title=None, axis=alt.Axis(labelFontSize=11, labelColor=MUTED, ticks=False,
@@ -312,9 +333,9 @@ st.sidebar.markdown(f'<div class="brand"><div class="mark">{mark}</div><div>'
 
 side_head("What do you want to check?")
 source = st.sidebar.radio("What do you want to check?", key="source", label_visibility="collapsed",
-                          options=["A benchmark timetable", "My problem file", "My timetable (PDF or screenshot)"],
+                          options=["A benchmark timetable", "My problem file", "My timetable (Excel, PDF or image)"],
                           captions=["67 real instances from 4 datasets", ".ctt, .ectt, .xml, or .crs with .stu",
-                                    "Read with text extraction or OCR"])
+                                    "Excel is read exactly, images with OCR"])
 
 inst = time = room = None
 truth_k = None
@@ -327,9 +348,9 @@ if source == "A benchmark timetable":
     name = st.sidebar.selectbox("Instance", names)
     inst = by_name[name]
     side_head("Timetable")
-    mode = st.sidebar.segmented_control("Timetable", ["Labelled sample", "Solver + mistakes"],
-                                        default="Labelled sample", label_visibility="collapsed") or "Labelled sample"
-    if mode == "Labelled sample":
+    mode = st.sidebar.segmented_control("Timetable", ["Stored sample", "Add mistakes"],
+                                        default="Stored sample", label_visibility="collapsed") or "Stored sample"
+    if mode == "Stored sample":
         d = np.load(ROOT / "data" / "generated" / "graphs" / f"{name}.npz")
         s = st.sidebar.number_input("Sample number", 0, len(d["k"]) - 1, 0,
                                     help="Each instance has 160 timetables with 0 to 6 injected mistakes.")
@@ -356,8 +377,8 @@ elif source == "My problem file":
     k = st.sidebar.slider("Mistakes to add", 0, 10, 2)
     truth_k = k
     if not files:
-        st.markdown('<p class="tt-title">Check your own problem file</p>'
-                    '<p class="tt-sub">Upload a .ctt, .ectt or ITC-2019 .xml file, or a Toronto .crs file with its '
+        st.markdown('<div class="tt-title">Check your own problem file</div>'
+                    '<p class="tt-sub" style="max-width:70ch">Upload a .ctt, .ectt or ITC-2019 .xml file, or a Toronto .crs file with its '
                     '.stu file. The solver builds a valid timetable, adds the mistakes you choose, and the page shows '
                     'whether the checker and the GNN find them.</p>', unsafe_allow_html=True)
         st.stop()
@@ -370,27 +391,60 @@ elif source == "My problem file":
 
 else:
     side_head("Upload")
-    files = st.sidebar.file_uploader("Timetable file", type=["pdf", "png", "jpg", "jpeg"], accept_multiple_files=True)
-    st.sidebar.caption("Expected layout: days across the top, periods (P1 or 08:30) down the left, "
-                       "and course, teacher and room in each cell. Put the group name in a title such as "
-                       "'Group: CS-Y1'. Use one page or image per group.")
+    files = st.sidebar.file_uploader("Timetable file", type=["xlsx", "pdf", "png", "jpg", "jpeg"],
+                                     accept_multiple_files=True,
+                                     help="An Excel file (.xlsx) is read exactly. Images and scans are read with OCR, which can misread small text.")
+    first_day = st.sidebar.selectbox("First day of the week", ["Sunday", "Saturday", "Monday"],
+                                     help="Used when the day names are written as rotated text that OCR cannot "
+                                          "read: the day blocks are then named in order from this day.")
+    st.sidebar.caption("Two layouts are read. A department table with one row per group and hours across the "
+                       "top (like the EPU weekly table). Or one grid per group, with days across the top and "
+                       "periods down the left, and course, teacher and room in each cell.")
     if not files:
-        st.markdown('<p class="tt-title">Check a timetable from a PDF or screenshot</p>'
-                    '<p class="tt-sub">Upload the weekly timetable of one or more student groups. Text PDFs are read '
-                    'directly; screenshots and scans are read with OCR. Try the files in the samples folder: they '
-                    'contain two planted clashes.</p>', unsafe_allow_html=True)
+        st.markdown('<div class="tt-title">Check a real timetable</div>'
+                    '<p class="tt-sub" style="max-width:70ch">Upload a department weekly table (one row per group, hours '
+                    'across the top) or the timetables of single groups. Excel files are read exactly, text PDFs '
+                    'directly, and screenshots or scans with OCR. Try the files in the samples folder: they contain '
+                    'two planted clashes.</p>', unsafe_allow_html=True)
         st.stop()
-    from timetable_import import read_timetable
+    import importlib
+    import timetable_import
+    if not hasattr(timetable_import, "TimetableReadError"):   # module loaded before an update: reload it
+        importlib.reload(timetable_import)
+    from timetable_import import TimetableReadError, read_timetable
     from timetabling.imported import records_to_generic
-    with st.spinner("Reading the timetable. OCR can take about 20 seconds."):
-        recs = read_timetable(save_uploads(files))
+    try:
+        with st.spinner("Reading the timetable. OCR of a full department table can take one to two minutes."):
+            recs = read_uploaded(tuple((f.name, f.getvalue()) for f in files), first_day)
+    except TimetableReadError as err:
+        st.markdown('<div class="tt-title">This file could not be read as a timetable</div>', unsafe_allow_html=True)
+        st.error("No page has a weekly grid that the reader understands.\n\n"
+                 + "\n".join(f"- {p}" for p in err.problems))
+        st.markdown("**Layouts the reader understands**\n\n"
+                    "- A department table: one row per group (Sem3 GA ...), hours across the top (8.30-9.30 ...), "
+                    "days as blocks of rows, and cells such as *Course (Teacher + Teacher) Hall 5*. "
+                    "Upload it as Excel (.xlsx) if you can: then every cell is read exactly.\n"
+                    "- One grid per group: day names across the top or down the left, period labels (P1) or start "
+                    "times (08:30) on the other side, and course, teacher and room in each cell.\n\n"
+                    "Day names in other languages are not supported yet.")
+        with st.expander("Text the reader found in the file"):
+            for i, t in enumerate(err.seen_text, 1):
+                st.text(f"Page {i}: {t[:600] or '(no text)'}")
+        st.stop()
+    if recs.attrs.get("skipped"):
+        st.sidebar.warning("Some pages were skipped:\n\n" + "\n".join(f"- {p}" for p in recs.attrs["skipped"]))
     if recs.empty:
         st.error("No lectures were found. Check that the file has day names across the top and period labels on the left.")
         st.stop()
     with st.sidebar.expander(f"{len(recs)} lectures read from the file"):
         st.dataframe(recs[["group", "day_name", "period_label", "course", "teacher", "room"]], hide_index=True)
+    st.sidebar.caption("OCR can misread names. Open the list above to see what was read before trusting a clash.")
     inst, time, room = records_to_generic(recs)
-    inst.dataset_label = "imported timetable"
+    names = ", ".join(f.name for f in files)
+    inst.meta["label"] = names if len(names) <= 48 else f"{len(files)} uploaded files"
+    inst.dataset_label = (f"timetable read from the uploaded file: {recs['group'].nunique()} groups, "
+                          f"{recs['day'].nunique()} days, "
+                          f"{len({t for v in recs['teacher'] for t in str(v).split(' + ') if t})} teachers")
 
 
 # ====================================================================== page
@@ -423,8 +477,8 @@ _title = inst.meta.get("label", inst.name) if inst.name == "imported" else inst.
 _spec = "".join(f"<div><b>{v}</b>{k}</div>" for k, v in [
     ("events", f"{inst.n_events:,}"), ("rooms", f"{inst.n_rooms:,}"),
     ("time patterns", f"{inst.n_times:,}"), ("must-not-overlap pairs", f"{len(inst.edges):,}")])
-st.markdown(f'<div class="tt-head"><div><p class="tt-title">{_title}</p>'
-            f'<p class="tt-sub">{kind[0].upper() + kind[1:]}</p></div><div class="spec">{_spec}</div></div>',
+st.markdown(f'<div class="tt-head"><div><div class="tt-title">{_title}</div>'
+            f'<div class="tt-sub">{kind[0].upper() + kind[1:]}</div></div><div class="spec">{_spec}</div></div>',
             unsafe_allow_html=True)
 
 tab_check, tab_results, tab_data = st.tabs(["Check timetable", "Model performance", "Datasets"])
@@ -455,7 +509,10 @@ with tab_check:
             st.success("No rule is broken.")
         else:
             st.dataframe(violation_table(inst, time, room), hide_index=True, width="stretch",
-                         height=min(38 * (res["total"] + 1) + 4, 360))
+                         height=min(35 * (min(res["total"], 25) + 1) + 3, 360),
+                         column_config={"Rule": st.column_config.TextColumn(width="small"),
+                                        "Why linked": st.column_config.TextColumn(width="small"),
+                                        "Details": st.column_config.TextColumn(width="large")})
     with c2:
         st.markdown("**Events the GNN finds most suspicious**")
         order = np.argsort(-node_p)[:12]
@@ -485,7 +542,8 @@ with tab_check:
             st.success(f"Repaired. 0 hard violations remain. {len(moved)} of {inst.n_events:,} events moved "
                        f"after {steps} solver steps.")
         else:
-            st.warning(f"{res2['total']} violations remain after {steps} solver steps. Try again with another seed.")
+            st.warning(f"{res2['total']} violations remain after {steps} solver steps. The solver could not fix every "
+                       "rule. Some instances, such as Udine DDS1, are too hard for it.")
         a, b = st.columns([1, 1.3], gap="large")
         with a:
             st.dataframe(pd.DataFrame({

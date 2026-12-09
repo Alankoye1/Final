@@ -193,23 +193,51 @@ This is a clear and honest limit. It also explains the design of the app:
 
 A model is still useful because it gives a ranked list of suspicious events and works the same way on any instance size. But it should never be the only judge of whether a timetable is valid.
 
-## A13. Reading PDF files and screenshots
+## A13. Reading real timetables (Excel, PDF and images)
 
-Real timetables arrive as documents. The importer works for a common layout:
+Real timetables arrive as documents. The importer understands two layouts.
 
-- Day names across the top (Mon, Tuesday, and so on).
-- Period labels down the left side (P1, Period 2, 08:30, and so on).
+### Layout 1: one grid per group
+
+- Day names across the top (Mon, Tuesday, and so on), or down the left side.
+- Period labels on the other side (P1, Period 2, 08:30, and so on).
 - In each cell: course code, teacher and room, for example `CS101 Dr. Ahmed R101`.
 - The group name in a title, for example `Group: CS-Y1`.
 
 The steps are:
 
 1. **Read words with positions.** For a text PDF, `pdfplumber` gives every word and its box. For an image (or a scanned PDF), EasyOCR does the same.
-2. **Find the grid.** Day headers give the columns. Period labels give the rows. Every other word goes to the cell whose row and column it falls in.
+2. **Find the grid.** Day headers give the columns and period labels give the rows. When the day names are stacked vertically, the grid is rotated, so x and y are swapped before reading. Every other word goes to the cell whose row and column it falls in.
 3. **Parse each cell.** A course code, a teacher name (after "Dr.", "Prof." and similar) and a room are found with simple patterns. OCR mistakes such as letter O for digit 0 and letter l for digit 1 are corrected inside codes.
-4. **Build an instance.** Every lecture becomes an event. Two lectures get a conflict edge when they share a teacher or a group, or when they are the same course. The checker and the GNN then run as usual.
 
 The `samples/` folder has a PDF and two screenshots with two planted errors: Dr. Ahmed teaches CS101 and CS201 at the same time on Monday P1, and room R101 holds MATH101 and NET201 on Tuesday P2. The checker finds both.
+
+### Layout 2: a department table with one row per group
+
+This is the layout of the Erbil Polytechnic University weekly table, and of many tables made in Excel:
+
+- The **columns** are hours (`8.30-9.30`, `9.30-10.30`, ...).
+- Every **row** is one student group (`Sem3 GA`, `sem5 GB`, ...). A Stage column (`Second(s3)`) gives the semester.
+- The **days** are blocks of rows, with the day name written as rotated text in a coloured column.
+- A **cell** can span several hours (merged cells) and holds one line such as `Data Structure Lab 2 (Mr.Kosrat + Mr.Milad + Mr.Rasti)` or `DBMS (Mrs.Areen) Hall 1`.
+
+**From Excel (`.xlsx`)** the table is read exactly with `openpyxl`. Merged cells tell exactly which hours a lecture covers, and the day names are plain text. This is the most reliable input.
+
+**From an image or a PDF**, OCR alone cannot know which hours a merged cell covers, so the table structure is read from the picture itself:
+
+1. A first OCR pass over the page finds the row of times, the `Group`, `DAY` and `Stage` headers, and the vertical lines of the header give the hour columns.
+2. The horizontal lines in the group column separate the group rows.
+3. The coloured day column separates the day blocks. The rotated day names are read by turning that crop in several directions. If they cannot be read, the blocks are named in order from the "first day of the week" setting (Sunday by default).
+4. In each row, a cell border can only lie on an hour boundary. A boundary counts as a border when a dark vertical line is there and no word crosses it. Tall letters in thin rows would otherwise look like lines.
+5. Every cell is then read on its own: the grey watermark and the fill colours are removed with a contrast stretch, the crop is enlarged, and OCR reads one line. This is much more accurate than the page-wide OCR.
+6. The cell text is split into course, teachers and room, even when OCR drops the brackets: the first title (Mr, Mrs, Miss, Dr, also as OCR misreads them) starts the teacher list.
+7. Teacher names are matched by similarity, so OCR variants of one name ("Kosrat", "Kosral") count as the same person. A room without a number ("Hall") is treated as unknown, so it cannot create a false double booking. If two rows of one day get the same group label (an OCR misreading), they are kept apart instead of being reported as a group clash.
+
+On the EPU screenshot, this reads 173 lecture-hours over the 5 days in about 36 seconds with the GPU (about 5 minutes on a CPU). It finds a real clash: on Sunday, Mr. Kosrat is listed for "Data Structure Lab 2" with sem5 GA and "Data Structure" with sem5 GB at the same hours. OCR still misreads some small text, so the app shows the list of what was read, and an Excel file should be used when possible. `samples/sample_department_table.xlsx` is a small table in this layout with one planted teacher clash and one planted room clash.
+
+### Building the instance
+
+Every lecture hour becomes one event. Two events get a conflict edge when they share a teacher (a lecture can have several teachers) or a group. Two events in the same room at the same time are a double booking. The real day names and hour labels are kept, so the app shows "Sun 8.30-9.30" instead of "Mon P1". The checker and the GNN then run as usual.
 
 ## A14. The web app
 
@@ -231,24 +259,24 @@ From top to bottom:
 2. **What do you want to check?** Three options, shown as clickable cards with a short caption:
    - **A benchmark timetable** (67 real instances from 4 datasets).
    - **My problem file** (`.ctt`, `.ectt`, ITC-2019 `.xml`, or Toronto `.crs` with its `.stu`). The solver builds a valid timetable and adds the chosen number of mistakes.
-   - **My timetable (PDF or screenshot)**, read with text extraction or OCR. After reading, an expander lists the lectures that were found, so you can check that the file was read correctly.
-3. **Instance** (benchmark only). Pick a dataset and an instance. A small card shows its size: events, rooms, time patterns and pairs that must not overlap.
+   - **My timetable (Excel, PDF or image)**: a department table or single-group timetables (see A13). Excel is read exactly, images with OCR. A "first day of the week" setting names the day blocks when the rotated day names cannot be read. Reading is cached, so OCR runs only once per file. After reading, an expander lists the lectures that were found, so you can check what OCR read before trusting a clash.
+3. **Instance** (benchmark only). Pick a dataset and an instance.
 4. **Timetable** (benchmark only). A two-button switch:
-   - **Labelled sample:** one of the 160 stored timetables of this instance, chosen by its number.
-   - **Solver + mistakes:** a valid timetable from the solver, plus a number of mistakes you choose with a slider. A random seed makes the result repeatable.
+   - **Stored sample:** one of the 160 labelled timetables of this instance, chosen by its number.
+   - **Add mistakes:** a valid timetable from the solver, plus a number of mistakes you choose with a slider. A random seed makes the result repeatable.
 5. **Upload** (file options only). The file picker.
 6. **Result.** A box with a coloured bar: green and "Valid", or red and "N violations". It also shows how many events are in a violation, the GNN risk and how many mistakes were injected. This box stays visible while you change the inputs, so you can compare at a glance.
 7. **Footer.** A reminder that the verdict comes from the exact checker, and that the GNN was tested on 17 unseen instances (ROC AUC 0.996).
 
 ### The main page
 
-At the top, the page shows the instance name and a one-line description of its size. Below that there are three tabs.
+At the top, the page shows the instance name in large type, the kind of problem under it, and four size figures on the right: events, rooms, time patterns and pairs that must not overlap. Below that there are three tabs.
 
 The **Check timetable** tab shows:
 
 1. **The verdict.** "Valid timetable" or "N hard violations found", with a count for each of the four rules. This comes from the exact checker.
-2. **The week board.** A grid of days by periods (or hours for ITC-2019, or week and day for Toronto). Darker blue means more events in that cell. Red means the cell holds an event that breaks a rule. Hover over a cell to see its events.
-3. **Model opinion.** The GNN risk and the summary-feature model risk, shown as bars.
+2. **The week board.** The largest element on the page, across the full width. A grid of days by periods (or hours for ITC-2019, or week and day for Toronto). Darker blue means more events in that cell. Red means the cell holds an event that breaks a rule. Hover over a cell to see its events.
+3. **Model opinion.** One strip with the GNN risk and the summary-feature model risk as bars, and a note that a score is not a proof.
 4. **Where the problems are.** The exact list of violations, next to the 12 events the GNN finds most suspicious. A check mark shows whether each event really is in a violation.
 5. **Repair.** The button runs the solver from the current timetable. The page shows which events moved (before and after) and a new week board.
 
@@ -259,7 +287,8 @@ The **Model performance** tab shows the test table, ROC AUC per dataset for ever
 - **One colour language everywhere.** Blue means "events here" (darker means more). Red means "a rule is broken". Green means "valid". The same colours appear in the verdict, the week board, the sidebar result box and the charts.
 - **Plain names.** The app says "Clashing events" and "Forbidden times", not the internal keys `conflict` and `unavailable`.
 - **The checker first, the model second.** The verdict at the top comes from the exact checker. The model scores sit to the side, with a note that a score is a probability, not a proof.
-- **Quiet style.** One font (Public Sans), white panels with thin borders, no gradients and no all-caps labels. The week board is the one large visual element.
+- **Two fonts with clear jobs.** Archivo, a slightly narrow typeface like the one on printed timetable boards, is used for headings and big numbers. Public Sans is used for all other text.
+- **Quiet style.** White panels with thin borders, no gradients and no all-caps labels. The week board is the one large visual element. The Streamlit toolbar is hidden (`toolbarMode = "minimal"` in `.streamlit/config.toml`).
 
 ## A15. How to run everything
 
@@ -416,23 +445,36 @@ Together they make about 20 numbers per timetable. This is the Midterm method, s
 
 `scripts/train_all.py` runs the small search, the final training and the baselines. It writes `models/` and these reports: `test_results.csv`, `test_predictions.csv`, `gnn_history.csv`, `gnn_search.csv`, `gnn_node_metrics.json`, `dataset_index.csv`, `baseline_features.csv` and `train_log.txt`.
 
-## B9. `timetable_import.py` and `timetabling/imported.py`
+## B9. `timetable_import.py`, `timetable_rows.py` and `timetabling/imported.py`
 
-- `read_words(path)` returns words with boxes, from pdfplumber or from EasyOCR.
-- `parse_grid(words)` finds day headers and period labels, assigns words to cells, and parses each cell into course, teacher and room.
+`timetable_import.py` (layout 1 and the file handling):
+
+- `read_pages(path)` returns, for every page, the words with their boxes and the page image. Text PDFs use pdfplumber. Images and scanned pages use EasyOCR, after enlarging the image to at least 2,800 pixels wide. EasyOCR uses the GPU when PyTorch finds one.
+- `parse_grid(words)` reads layout 1. It also handles the rotated grid and OCR boxes that hold several words.
 - `fix_code` corrects OCR letter/digit confusions in codes.
-- `read_timetable(paths)` accepts a list of files and returns one table of lecture records (`group`, `day`, `period`, `course`, `teacher`, `room`).
-- `records_to_generic(df)` (in `imported.py`) turns the records into an `Instance` plus the `(time, room)` arrays of the imported timetable. It adds conflict edges for the same course, teacher or group.
+- `_read_cell(crop)` reads one cell of layout 2 (contrast stretch, enlarge, OCR). `_read_rotated(crop)` reads the rotated day names.
+- `read_timetable(paths, first_day)` reads every file and page with the right parser and returns one table of records. Pages without a timetable are skipped and listed. If nothing can be read, it raises `TimetableReadError` with the reasons and the text that was found.
+
+`timetable_rows.py` (layout 2):
+
+- `looks_like_group_rows(words)` checks for a row of at least 3 time ranges.
+- `parse_group_rows(img, words, ...)` finds the hour columns, group rows, day blocks, stage labels and cells from the image, as described in A13.
+- `parse_group_rows_xlsx(path)` reads the same layout from Excel, using the merged cells.
+- `split_cell`, `teacher_key`, `room_key` and `cluster` split the cell text and match spellings.
+
+`timetabling/imported.py`:
+
+- `records_to_generic(df)` turns the records into an `Instance` plus the `(time, room)` arrays. It makes one event per lecture hour and adds conflict edges for shared teachers and shared groups. A lecture without a known room gets no room. It stores the day names and hour labels in `inst.meta`, which `describe_time` and the week board use.
 
 The first lines of `timetable_import.py` and `app.py` set `KMP_DUPLICATE_LIB_OK=TRUE`. In Anaconda, PyTorch and EasyOCR each load an OpenMP library, which otherwise stops the program with `OMP: Error #15`.
 
 ## B10. `app.py`: the Streamlit app
 
 1. **Start-up checks.** If a required package is missing, the app prints which Python it runs on and how to install the packages, then stops. When started as `python app.py`, it restarts itself with `streamlit run`.
-2. **Style.** One CSS block, injected with `st.markdown(..., unsafe_allow_html=True)`, sets the Public Sans font and styles the verdict strip, the risk bars, the tabs and the sidebar. The colours are in `.streamlit/config.toml` (the Streamlit theme) and in constants at the top of the file: ink `#1B2A41`, slot blue `#2F5D8A`, clash red `#B42318`, valid green `#1E7F5C`.
+2. **Style.** One CSS block, injected with `st.markdown(..., unsafe_allow_html=True)`, loads the Archivo and Public Sans fonts and styles the verdict strip, the risk bars, the tabs and the sidebar. The colours are in `.streamlit/config.toml` (the Streamlit theme) and in constants at the top of the file: ink `#1B2A41`, slot blue `#2F5D8A`, clash red `#B42318`, valid green `#1E7F5C`.
 3. **Cached resources.** `benchmark()` loads the 67 instances once. `models()` loads the GNN and the HistGradientBoosting model once. Both use `@st.cache_resource`, so they are not reloaded when the page reruns.
 4. **Sidebar.** Builds `inst`, `time` and `room` from the chosen source.
-   - `side_head(text)` draws a section heading with a thin line above it. `side_card(rows)` draws the small instance-size card.
+   - `side_head(text)` draws a section heading with a thin line above it.
    - The source picker is an `st.radio` with `key="source"`. Streamlit gives it the CSS class `st-key-source`, and the CSS uses that class (with `:has(input:checked)`) to draw each option as a card and highlight the selected one.
    - The timetable mode is an `st.segmented_control` (the two-button switch).
    - `truth_k` remembers how many mistakes were injected, for the result box.
@@ -474,5 +516,5 @@ The first lines of `timetable_import.py` and `app.py` set `KMP_DUPLICATE_LIB_OK=
 - Only hard rules are modelled. Soft rules (for example, student gaps or room stability) are not scored.
 - Udine DDS1 is not solved by the solver, so it is not in the dataset.
 - The mistakes are synthetic. Real human mistakes may look different.
-- The PDF/screenshot reader expects a grid layout with days across the top. Merged cells, rotated text or several groups in one grid are not supported.
+- The PDF/image reader understands two layouts (A13). OCR of small text makes mistakes in names, so clashes found in an image should be checked against the list of what was read. Excel input has no such errors. Day names in other languages (Kurdish, Arabic) are not read.
 - ITC-2019 instances are large. Training needs a GPU to finish in under an hour; the app runs the model on the CPU.
